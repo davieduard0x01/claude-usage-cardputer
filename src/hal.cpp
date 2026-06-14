@@ -1,4 +1,5 @@
 #include "hal.h"
+#include "config.h"
 #include <Arduino.h>
 
 #ifdef BOARD_ESP32C3_OLED
@@ -408,6 +409,77 @@ int halBatPercent() {
 void halSetBrightness(uint8_t level) {
     static const uint8_t vals[] = {0, 64, 160, 255};
     M5.Display.setBrightness(vals[level]);
+}
+
+void halFlush() {}
+
+void halClear(uint16_t color) { lcd.fillScreen(color); }
+
+#elif defined(BOARD_CARDPUTER)
+
+// M5Stack Cardputer (ESP32-S3 StampS3). M5Cardputer/M5Unified owns the display,
+// keyboard, battery gauge and backlight, so nothing is hardcoded here. The board
+// has no A/B buttons — input is the 56-key QWERTY (see the keyboard helpers below);
+// the legacy halBtn* API is stubbed out so shared code still links.
+
+// One keypress is latched per halUpdate() tick and consumed by the helpers.
+static char s_char  = 0;     // last printable char typed (digits + letters)
+static bool s_enter = false;
+static bool s_del   = false;
+
+void halInit() {
+    auto cfg = M5.config();
+    M5Cardputer.begin(cfg, true);              // true = enable the keyboard
+    M5Cardputer.Display.setRotation(SCREEN_ROT);
+    M5Cardputer.Display.setBrightness(160);
+}
+
+void halUpdate() {
+    M5Cardputer.update();
+    // Latch only on the rising edge of a key change so a held key fires once.
+    if (M5Cardputer.Keyboard.isChange() && M5Cardputer.Keyboard.isPressed()) {
+        auto ks = M5Cardputer.Keyboard.keysState();
+        if (ks.enter) s_enter = true;
+        if (ks.del) s_del = true;   // physical erase key on this lib version sets del
+        if (!ks.word.empty()) s_char = ks.word.back();   // last char this tick
+    }
+}
+
+// Legacy button API — unused on the Cardputer (keyboard path in main.cpp), stubbed
+// so the shared translation units still resolve their externs.
+bool halBtnAWasPressed() { return false; }
+bool halBtnBWasPressed() { return false; }
+bool halBtnAIsPressed()  { return false; }
+bool halBtnBIsPressed()  { return false; }
+
+char halKbDigit() {
+    if (s_char >= '0' && s_char <= '9') { char c = s_char; s_char = 0; return c; }
+    return 0;
+}
+bool halKbEnterWasPressed() { bool r = s_enter; s_enter = false; return r; }
+bool halKbDelWasPressed()   { bool r = s_del;   s_del   = false; return r; }
+bool halKeyWasTapped(char c) {
+    if (s_char == c) { s_char = 0; return true; }
+    return false;
+}
+bool halEscIsHeld() {
+    // Top-left "esc" key on the Cardputer keymap (reads as '`'). Used as the
+    // hold-on-boot factory-reset combo.
+    return M5Cardputer.Keyboard.isKeyPressed('`');  // TODO: verify keymap on device
+}
+
+int halBatPercent() {
+    int pct = M5Cardputer.Power.getBatteryLevel();
+    if (pct >= 0 && pct <= 100) return pct;
+    const int mv = M5Cardputer.Power.getBatteryVoltage();
+    if (mv <= 0) return -1;
+    const float v = mv / 1000.0f;
+    return constrain((int)((v - 3.3f) / 0.85f * 100), 0, 100);
+}
+
+void halSetBrightness(uint8_t level) {
+    static const uint8_t vals[] = {0, 60, 160, 255};
+    M5Cardputer.Display.setBrightness(vals[level]);
 }
 
 void halFlush() {}

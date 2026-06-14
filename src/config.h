@@ -38,6 +38,12 @@
   #define SCREEN_W              480
   #define SCREEN_H              320
   #define SCREEN_ROT            3
+#elif defined(BOARD_CARDPUTER)
+  // Same 1.14" ST7789V2 240x135 panel as the M5StickC Plus (tier S). M5GFX uses
+  // rotation 1 for the Cardputer's landscape orientation.
+  #define SCREEN_W              240
+  #define SCREEN_H              135
+  #define SCREEN_ROT            1   // TODO: verify on device
 #else
   #define SCREEN_W              240
   #define SCREEN_H              135

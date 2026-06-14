@@ -30,6 +30,11 @@
 #elif defined(BOARD_M5STICK_C_PLUS2)
   #include <M5Unified.h>
   #define lcd M5.Display
+#elif defined(BOARD_CARDPUTER)
+  // M5Cardputer pulls in M5Unified + M5GFX and auto-configures the ST7789V2
+  // panel, the 56-key keyboard, battery gauge and backlight.
+  #include <M5Cardputer.h>
+  #define lcd M5Cardputer.Display
 #else
   #include <M5StickCPlus.h>
   #ifdef lcd
@@ -48,3 +53,13 @@ int  halBatPercent();
 void halSetBrightness(uint8_t level);
 void halFlush();
 void halClear(uint16_t color);
+
+#ifdef BOARD_CARDPUTER
+// Keyboard input — the Cardputer has a 56-key QWERTY and no A/B buttons.
+// halUpdate() latches one keypress per tick; these consume the latch.
+char halKbDigit();          // '0'..'9' typed this tick, else 0
+bool halKbEnterWasPressed(); // Enter / OK
+bool halKbDelWasPressed();   // Del / Backspace
+bool halKeyWasTapped(char c); // a specific printable key (e.g. 'r','b','f') tapped this tick
+bool halEscIsHeld();         // top-left "esc" (`) key currently held — boot factory-reset combo
+#endif
