@@ -36,6 +36,32 @@ static int         pollMs     = DEFAULT_POLL_SEC * 1000;
 static uint8_t     brightness = DEFAULT_BRIGHTNESS;
 
 // ── PIN Entry (blocks until 4 digits confirmed) ────────
+#ifdef BOARD_CARDPUTER
+// Cardputer keyboard entry: type the digit directly, Del erases the last one,
+// Enter confirms once all four are in. `pos` doubles as the count entered so far,
+// which uiPinScreen renders as filled slots + a cursor.
+static void enterPin(char* pinOut, int maxLen) {
+    int digits[4] = {0, 0, 0, 0};
+    int pos = 0;
+
+    uiPinScreen(pos, digits);
+    while (true) {
+        halUpdate();
+        char d = halKbDigit();
+        if (d && pos < 4) {
+            digits[pos++] = d - '0';
+            uiPinScreen(pos, digits);
+        } else if (halKbDelWasPressed() && pos > 0) {
+            digits[--pos] = 0;
+            uiPinScreen(pos, digits);
+        } else if (halKbEnterWasPressed() && pos == 4) {
+            break;
+        }
+        delay(20);
+    }
+    snprintf(pinOut, maxLen, "%d%d%d%d", digits[0], digits[1], digits[2], digits[3]);
+}
+#else
 static void enterPin(char* pinOut, int maxLen) {
     int digits[4] = {0, 0, 0, 0};
     int pos = 0;
@@ -51,6 +77,7 @@ static void enterPin(char* pinOut, int maxLen) {
     }
     snprintf(pinOut, maxLen, "%d%d%d%d", digits[0], digits[1], digits[2], digits[3]);
 }
+#endif
 
 // ── WiFi ───────────────────────────────────────────────
 static bool connectWiFi(const char* ssid, const char* pass) {
@@ -101,9 +128,20 @@ void setup() {
     uiBootProgress(30, "Checking config...");
     delay(200);
 
-    // Factory reset: both buttons must be held continuously for 2 seconds.
-    // A single snapshot can mis-fire on boards where GPIOs float LOW briefly;
-    // repeated sampling over 2 s eliminates false triggers.
+    // Factory reset: a reset key must be held continuously for 2 seconds. Repeated
+    // sampling over 2 s eliminates false triggers (a momentary read can mis-fire).
+#ifdef BOARD_CARDPUTER
+    halUpdate();
+    if (halEscIsHeld()) {
+        uiBootProgress(40, "Hold ESC 2s...");
+        bool held = true;
+        for (int i = 0; i < 20 && held; i++) {
+            delay(100);
+            halUpdate();
+            if (!halEscIsHeld()) held = false;
+        }
+        if (held) {
+#else
     halUpdate();
     if (halBtnAIsPressed() && halBtnBIsPressed()) {
         uiBootProgress(40, "Hold A+B 2s...");
@@ -114,6 +152,7 @@ void setup() {
             if (!halBtnAIsPressed() || !halBtnBIsPressed()) held = false;
         }
         if (held) {
+#endif
             uiBootProgress(50, "Factory reset...");
             prefs.begin(NVS_NAMESPACE, false);
             prefs.clear();
@@ -214,7 +253,20 @@ void setup() {
 void loop() {
     halUpdate();
 
-#ifdef MANGO_UI
+#ifdef BOARD_CARDPUTER
+    // Keyboard shortcuts on the dashboard: r = refresh, b = brightness, f = flip.
+    if (halKeyWasTapped('r')) {
+        refresh();
+    }
+    if (halKeyWasTapped('b')) {
+        brightness = (brightness + 1) % 4;
+        halSetBrightness(brightness);
+    }
+    if (halKeyWasTapped('f')) {
+        uiToggleRotation();
+        uiDashboard(usage, lastFetch, WiFi.RSSI(), halBatPercent());
+    }
+#elif defined(MANGO_UI)
     // A flips the screen 180°, B cycles brightness, A+B together = force refresh
     // (the Clarity Button-B action). A single press only commits after a short
     // window so the other button can still join to form the combo.

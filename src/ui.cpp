@@ -380,6 +380,15 @@ static void drawBar(GFX& g, int x, int y, int w, int h, float pct, const char* l
 }
 
 #ifdef MANGO_UI
+// The Mango helper functions below draw straight to the panel. On the TFT_eSPI
+// boards that panel type is TFT_eSPI; on the Cardputer it's an M5GFX (LovyanGFX)
+// instance. Alias the concrete type so the (non-templated) helpers compile on both.
+#ifdef BOARD_CARDPUTER
+using MangoGfx = M5GFX;
+#else
+using MangoGfx = TFT_eSPI;
+#endif
+
 static ModelStatus s_modelStatus = {true, true, true, true, false};
 
 void uiSetModelStatus(const ModelStatus& s) {
@@ -416,7 +425,7 @@ static inline int mascotEdge(int c, int W) { return (c * W + 9) / 18; }
 
 // W = total width; rh = row height, ~2x the cell width (W/18) — terminal quadrant
 // cells are about twice as tall as wide, and square cells squash him.
-static void drawMascot(TFT_eSPI& g, int x, int y, int W, int rh, uint16_t color, bool dead) {
+static void drawMascot(MangoGfx& g, int x, int y, int W, int rh, uint16_t color, bool dead) {
     for (int r = 0; r < 5; r++) {
         uint32_t row = (dead && r == 1) ? CLAWD_DEAD_ROW1 : CLAWD_ROWS[r];
         for (int c = 0; c < 18; c++)
@@ -464,7 +473,7 @@ static void drawMascot(TFT_eSPI& g, int x, int y, int W, int rh, uint16_t color,
 
 // Size-2 countdown values — padded, opaque print overwrites in place so the
 // 10s clock tick can repaint them without clearing first.
-static void drawResetValues(TFT_eSPI& g, const char* h5rst, const char* d7rst) {
+static void drawResetValues(MangoGfx& g, const char* h5rst, const char* d7rst) {
     g.setTextColor(C_TEXT, C_BG);
     g.setTextSize(2);
     g.setCursor(10, RESET_VAL_Y);
@@ -473,7 +482,7 @@ static void drawResetValues(TFT_eSPI& g, const char* h5rst, const char* d7rst) {
     g.printf("%-8s", d7rst);
 }
 
-static void drawResetRow(TFT_eSPI& g, const char* h5rst, const char* d7rst) {
+static void drawResetRow(MangoGfx& g, const char* h5rst, const char* d7rst) {
     g.setTextColor(C_DIM, C_BG);
     g.setTextSize(1);
     g.setCursor(10, RESET_CAP_Y);
@@ -483,7 +492,7 @@ static void drawResetRow(TFT_eSPI& g, const char* h5rst, const char* d7rst) {
     drawResetValues(g, h5rst, d7rst);
 }
 
-static void drawStatusPanel(TFT_eSPI& g) {
+static void drawStatusPanel(MangoGfx& g) {
     static const char* names[4] = {"HAIKU", "SONNET", "OPUS", "FABLE"};
     bool up[4] = {s_modelStatus.haikuUp, s_modelStatus.sonnetUp,
                   s_modelStatus.opusUp,  s_modelStatus.fableUp};
@@ -535,7 +544,7 @@ void uiBlinkTick(bool closed) {
 #define PANEL_ROW0_Y    98
 #define PANEL_ROW1_Y    114
 
-static void drawModelsDivider(TFT_eSPI& g, int capY, int lineY) {
+static void drawModelsDivider(MangoGfx& g, int capY, int lineY) {
     const char* cap = "MODELS";
     int capW = (int)strlen(cap) * 6;
     int cx   = SCREEN_W / 2;
@@ -548,7 +557,7 @@ static void drawModelsDivider(TFT_eSPI& g, int capY, int lineY) {
                     (SCREEN_W - 14) - (cx + capW / 2 + 6), C_HEAD_DK);
 }
 
-static void drawStatusPanel(TFT_eSPI& g) {
+static void drawStatusPanel(MangoGfx& g) {
     static const char* names[4] = {"HAIKU", "SONNET", "OPUS", "FABLE"};
     bool up[4] = {s_modelStatus.haikuUp, s_modelStatus.sonnetUp,
                   s_modelStatus.opusUp,  s_modelStatus.fableUp};
@@ -602,7 +611,7 @@ void uiBlinkTick(bool closed) {
 }
 #endif // BOARD_TDISPLAY_S3 four-mascot row vs M5StickC Plus status panel
 
-static void drawWifiIcon(TFT_eSPI& g, int x, int rssi) {
+static void drawWifiIcon(MangoGfx& g, int x, int rssi) {
     int level = (rssi >= -55) ? 4 : (rssi >= -65) ? 3 : (rssi >= -75) ? 2 : (rssi >= -85) ? 1 : 0;
     for (int i = 0; i < 4; i++) {
         int h = 3 * (i + 1);
@@ -613,7 +622,7 @@ static void drawWifiIcon(TFT_eSPI& g, int x, int rssi) {
 // Right side of the header, anchored to the right edge: [ago] [wifi] [battery+pct].
 // Repainted whole by uiDashboardClock every 10s, so everything here must be
 // derivable from its arguments.
-static void drawHeaderRight(TFT_eSPI& g, int rssi, unsigned long ago, int batPct) {
+static void drawHeaderRight(MangoGfx& g, int rssi, unsigned long ago, int batPct) {
     g.setTextColor(C_TEXT, C_HEAD);
     g.setTextSize(1);
 
@@ -765,11 +774,16 @@ void uiPinScreen(int pos, const int digits[4]) {
             g.setTextColor(C_ACCENT, C_BG);
             g.setCursor(x + SX(9), boxY + SY(7));
             g.print("*");
-        } else if (i == pos) {
+        }
+#ifndef BOARD_CARDPUTER
+        // Button boards preview the digit being cycled in the active box. Keyboard
+        // entry (Cardputer) types the value directly, so the active box stays blank.
+        else if (i == pos) {
             g.setTextColor(C_TEXT, C_BG);
             g.setCursor(x + SX(9), boxY + SY(7));
             g.print(digits[i]);
         }
+#endif
     }
 
 #ifdef MANGO_UI
@@ -810,7 +824,16 @@ void uiPinScreen(int pos, const int digits[4]) {
                       (uint16_t*)s_dash.getPointer() + (size_t)bandY * SCREEN_W);
     }
 #else
-#ifdef MANGO_UI
+#ifdef BOARD_CARDPUTER
+    static const char* hint = "type digit  [DEL] erase  [ENTER] ok";
+    g.setCursor((SCREEN_W - (int)strlen(hint) * 6) / 2, hintY);
+    g.print(hint);
+
+    static const char* note = "Hold ESC on boot = factory reset";
+    g.setTextColor(0x4A49, C_BG);
+    g.setCursor((SCREEN_W - (int)strlen(note) * 6) / 2, boxY + boxH + 32);
+    g.print(note);
+#elif defined(MANGO_UI)
     static const char* hint = "[A] cycle digit   [B] confirm";
     g.setCursor((SCREEN_W - (int)strlen(hint) * 6) / 2, hintY);
     g.print(hint);
