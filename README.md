@@ -1,133 +1,156 @@
 <div align="center">
 
-# Claude Usage Cardputer
+# 🎴 ClaudeDeck
 
-**Your [Claude Code](https://docs.anthropic.com/en/docs/claude-code) rate limits, glanceable on an M5Stack Cardputer.**
+**Your Claude Code rate limits, glanceable on an M5Stack Cardputer.**
 
-[![Firmware](https://img.shields.io/badge/firmware-🥭_Mango_(v2)-D97757?style=flat-square)](#-the-ui)
-[![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32--S3-FF7F00?style=flat-square&logo=platformio&logoColor=white)](https://platformio.org/)
-[![Framework](https://img.shields.io/badge/framework-Arduino-00979D?style=flat-square&logo=arduino&logoColor=white)](https://www.arduino.cc/)
-[![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)](LICENSE)
+![Firmware](https://img.shields.io/badge/firmware-ClaudeDeck_v1.0-D97757?style=flat-square)
+![Board](https://img.shields.io/badge/board-M5Stack_Cardputer-FF6900?style=flat-square)
+![PlatformIO](https://img.shields.io/badge/PlatformIO-ESP32--S3-FF7F00?style=flat-square&logo=platformio&logoColor=white)
+![Arduino](https://img.shields.io/badge/framework-Arduino-00979D?style=flat-square&logo=arduino&logoColor=white)
+![License](https://img.shields.io/badge/license-MIT-blue?style=flat-square)
 
-*5-hour & 7-day usage windows · reset countdowns · model health mascots · PIN-encrypted token*
+<img src="assets/dashboard.jpg" width="680" alt="ClaudeDeck dashboard on an M5Stack Cardputer">
+
+*5h & 7d windows · gradient usage bars · reset countdowns · per-model health · PIN-encrypted token*
 
 </div>
 
 ---
 
-A standalone desk gadget that polls the Anthropic API and shows your Claude Code rate-limit
-usage in real time — no computer, no app, no cloud. Flash it, connect it to WiFi from your
-phone, type your PIN on the built-in keyboard, and it just sits there telling you how much
-runway you have left.
+Flash it, point it at your WiFi, type your PIN on the built-in keyboard, and it sits on your
+desk showing how much of your 5-hour and 7-day usage windows you've burned through — no
+terminal, no app, no cloud service in the middle. When a window gets close to the limit the
+whole screen frames itself in red so you catch it from across the room.
 
-> **This is a port.** It is derived from [**oauramos/claude-usage-stick**](https://github.com/oauramos/claude-usage-stick)
-> (MIT), the original project for the M5StickC Plus, LilyGo T-Display S3 and other boards.
-> This repo adds support for the **M5Stack Cardputer**: a new HAL on M5Unified/M5Cardputer and
-> a keyboard-driven input flow in place of the original A/B buttons. All the networking,
-> AES-256-GCM token encryption and captive-portal setup are unchanged from upstream.
+## ✨ What it shows
 
-## ✨ Features
+- Usage bars for the **5-hour** and **7-day** windows, with a **color gradient**
+  (green → amber → red) so the level reads at a glance
+- A **countdown** to when each window resets
+- A **usage alert** — cross a threshold you set (off / 70 / 80 / 90%) and the dashboard
+  frames itself in red
+- **Per-model health** (Haiku / Sonnet / Opus / Fable) from
+  [status.claude.com](https://status.claude.com) — green for up, red for down
+- A **detail screen** (press **M**) with exact figures, precise reset countdowns, and
+  per-model 7-day usage
+- Battery and WiFi-signal icons in the header
 
-- **Live usage bars** for the 5-hour and 7-day rate-limit windows
-- **Reset countdowns** so you know when capacity frees up
-- **Model status** — Haiku / Sonnet / Opus / Fable health from [status.claude.com](https://status.claude.com),
-  shown as blinking Clawd mascots; a downed model turns gray with X eyes
-- **PIN-protected** — your OAuth token is AES-256-GCM encrypted on-device; the PIN is never stored
-- **Captive-portal setup** — connect your phone to the device's WiFi AP and configure in a browser
-- **Battery & signal** shown on the dashboard
-- **Keyboard controls** — type the PIN directly, force refresh, cycle brightness, flip the screen
+## 📟 Screens
 
-## 🖥️ Hardware
+<table align="center">
+  <tr>
+    <td align="center"><img src="assets/boot.jpg" width="330" alt="Boot screen"><br><sub>Boot</sub></td>
+    <td align="center"><img src="assets/pin.jpg" width="330" alt="PIN unlock"><br><sub>PIN unlock</sub></td>
+  </tr>
+  <tr>
+    <td align="center"><img src="assets/detail.jpg" width="330" alt="Detail screen"><br><sub>Detail (press M)</sub></td>
+    <td align="center"><img src="assets/reset.jpg" width="330" alt="Factory reset"><br><sub>Factory reset</sub></td>
+  </tr>
+</table>
+
+## 🛠️ Hardware
 
 | | |
 | --- | --- |
-| Board | **M5Stack Cardputer** (M5StampS3) |
-| MCU | ESP32-S3 (dual-core, WiFi, native USB-C CDC) |
-| Display | 1.14" ST7789V2 LCD, 240×135 |
+| Board | M5Stack Cardputer (StampS3) |
+| MCU | ESP32-S3, native USB-C |
+| Screen | 1.14" ST7789V2, 240×135 |
 | Input | 56-key QWERTY keyboard |
-| Battery | Built-in Li-po |
-| Firmware | 🥭 **Mango (v2)** — display tier **S** (same panel as the M5StickC Plus) |
-| PlatformIO env | `cardputer` |
+| Power | built-in Li-po + USB-C |
 | Buy | [shop.m5stack.com](https://shop.m5stack.com/products/m5stack-cardputer-kit-w-m5stamps3) |
 
-Plus any USB-C cable for flashing and power.
+You also need a USB-C cable for flashing and power. That's it.
 
-## ⚡ Flash
+## ⚡ Build and flash
 
-Install [PlatformIO Core](https://platformio.org/install/cli), then:
+You'll need [PlatformIO Core](https://platformio.org/install/cli). With the Cardputer
+plugged in:
 
 ```bash
 pio run -e cardputer -t upload     # firmware
-pio run -e cardputer -t uploadfs   # web setup UI (SPIFFS)
-pio device monitor -e cardputer    # serial logs @ 115200 (optional)
+pio run -e cardputer -t uploadfs   # the web setup page (SPIFFS)
 ```
 
-The Cardputer uses native USB CDC, so it shows up as a serial port over the USB-C cable.
+The Cardputer shows up as a normal serial port over USB-C, so you usually don't need to
+hold any button to flash it. To watch the logs: `pio device monitor -e cardputer`.
 
-## 🔧 Setup
+## 🔧 First-time setup
 
-On first boot (or after a factory reset) the device starts a WiFi access point named
-`ClaudeMonitor-XXXX`; the AP password is shown on the device screen.
+On the first boot there's no config yet, so the device starts its own WiFi access point
+(`ClaudeDeck-XXXX`) and shows the AP password on screen.
 
-1. Generate an OAuth token: run `claude setup-token` in your terminal (valid ~1 year).
-2. Join the `ClaudeMonitor-XXXX` WiFi from your phone — the captive portal opens automatically.
-3. Enter your WiFi credentials, the OAuth token, a **4-digit PIN**, and your preferences.
-4. Save. The device encrypts the token with your PIN and reboots.
+1. Generate a token — run `claude setup-token` in your terminal. It opens a browser, you
+   sign in, and it prints a long-lived token (`sk-ant-oat01-...`). Requires a Claude
+   subscription.
+2. Join the `ClaudeDeck-XXXX` network from your phone. The setup page opens on its own.
+3. Fill in your home WiFi (2.4 GHz — the ESP32 doesn't do 5 GHz), paste the token, pick a
+   **4-digit PIN**, set the refresh interval, brightness and alert threshold.
+4. Hit save. The device encrypts the token with your PIN and reboots.
 
-The token never leaves the device. It is encrypted with AES-256-GCM using a key derived from
-your PIN (iterated SHA-256, 10 000 rounds). The PIN is never stored anywhere.
+The PIN is the key that decrypts your token, and it's never written to flash — it only lives
+in your head. Forget it and your only option is a factory reset.
 
 ## ⌨️ Controls
 
-The Cardputer has no A/B buttons — everything is on the keyboard.
+Everything is on the keyboard — the Cardputer has no A/B buttons.
 
-| Context | Keys |
-| ------- | ---- |
-| PIN entry | Type the 4 digits · **Del** erases the last · **Enter** confirms |
-| Dashboard | **R** force refresh · **B** cycle brightness · **F** flip screen 180° |
-| On boot | Hold **Esc** (top-left key) for 2 s = factory reset (wipes all stored data) |
+| Key | |
+| --- | --- |
+| type digits + **Enter** | enter your PIN (**Del** fixes a typo) |
+| **R** | refresh now (with a quick syncing animation) |
+| **B** | cycle brightness |
+| **F** | flip the screen 180° |
+| **M** | open / close the detail screen |
+| **Esc** (hold ~2s on the PIN screen) | factory reset — wipes everything |
 
-Refresh otherwise happens automatically on the poll interval (30 s – 5 min, set during setup).
+Otherwise it refreshes on its own at whatever interval you picked (30s–5min).
 
 ## 🔍 How it works
 
-1. The firmware sends a minimal probe request to `https://api.anthropic.com/v1/messages`.
-2. It reads the `anthropic-ratelimit-unified-5h-utilization` and
-   `anthropic-ratelimit-unified-7d-utilization` response headers (plus their `-reset` epochs).
-3. The dashboard updates on a configurable interval and counts down to each reset.
+It sends a tiny probe request to `https://api.anthropic.com/v1/messages` and reads the
+rate-limit headers that come back — `anthropic-ratelimit-unified-5h-utilization` and
+`...-7d-utilization`, plus their reset timestamps. Those values are what the bars and
+countdowns are drawn from. The request body is a one-token message, so it never spends
+meaningful usage of its own.
 
 ## 🔒 Security
 
-- The OAuth token is AES-256-GCM encrypted at rest in NVS; the key is derived from your PIN.
-- After 10 failed PIN attempts, all credentials are wiped and the device resets to setup mode.
-- The lockout delay doubles after each failure (60 s → 120 s → 240 s → …).
+- The OAuth token is stored AES-256-GCM encrypted in NVS, with the key derived from your PIN
+  (iterated SHA-256, 10k rounds). The PIN itself is never stored.
+- Ten wrong PINs in a row wipes the stored credentials and drops back to setup.
+- The retry delay doubles after each wrong attempt (60s, 120s, 240s, …).
 
-## 🗂️ Project structure
+## 🗂️ Layout
 
 ```
 src/
-  main.cpp        — boot flow, WiFi, PIN entry, main loop
-  hal.cpp/h       — hardware abstraction (display, keyboard/buttons, battery, backlight)
-  api.cpp/h       — HTTPS request to Anthropic, rate-limit header parsing
-  crypto.cpp/h    — AES-256-GCM encrypt/decrypt with PIN-derived key
-  provision.cpp/h — captive portal WiFi AP + web server
-  status.cpp/h    — model health from status.claude.com (Mango)
-  ui.cpp/h        — all LCD drawing (boot, PIN, dashboard, errors)
-  config.h        — tunables (poll interval, timeouts, PIN attempts, per-board geometry)
-data/
-  setup.html      — web UI served during provisioning
-server/
-  usage_proxy.py  — optional local caching proxy (reads token from macOS Keychain)
-platformio.ini    — build envs (the Cardputer port lives in [env:cardputer])
+  main.cpp        boot flow, WiFi, PIN entry, main loop
+  hal.cpp/h       hardware layer (display, keyboard, battery, backlight)
+  api.cpp/h       the Anthropic requests + parsing
+  crypto.cpp/h    AES-256-GCM with the PIN-derived key
+  provision.cpp/h captive-portal AP + web server
+  status.cpp/h    per-model health from status.claude.com
+  ui.cpp/h        all the drawing
+  config.h        tunables + per-board geometry
+data/setup.html   the page served during setup
+platformio.ini    build envs (the Cardputer one is [env:cardputer])
 ```
 
-The shared `src/` keeps the upstream per-board `#ifdef` branches intact; the Cardputer adds a
-`BOARD_CARDPUTER` branch in each of `config.h`, `hal.h`, `hal.cpp`, `main.cpp` and `ui.cpp`.
+## 🚧 Roadmap
+
+Things on the bench — not in the firmware yet:
+
+- **Real-time token usage** — live per-model token figures, beyond the 5h/7d percentages — *in development*
+- **Sound alert** — a beep through the Cardputer speaker when usage crosses your threshold (today the alert is visual: the screen frames itself red) — *in development*
 
 ## 🙏 Credits
 
-- Original project: [**oauramos/claude-usage-stick**](https://github.com/oauramos/claude-usage-stick) (MIT)
-- M5Stack Cardputer port: [davieduard0x01](https://github.com/davieduard0x01)
+ClaudeDeck is a port of [**oauramos/claude-usage-stick**](https://github.com/oauramos/claude-usage-stick)
+(MIT) — the original project, which runs on the M5StickC Plus, LilyGo T-Display S3 and other
+boards. The Anthropic networking, the AES-256-GCM token encryption and the captive-portal
+setup all come from there. This repo adds the M5Stack Cardputer: a hardware layer on
+M5Unified, a keyboard-driven UI, gradient usage bars, the usage alert and the detail screen.
 
 ## 📄 License
 
