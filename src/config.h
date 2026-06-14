@@ -1,12 +1,16 @@
 #pragma once
 
 // ── Firmware version ─────────────────────────────────────
-#define FW_VERSION              "2.1.1"  // Mango — shown on the Mango boot screen
+#define FW_VERSION              "1.0"  // ClaudeDeck — shown on the boot screen
 
 // ── Polling ──────────────────────────────────────────────
 #define DEFAULT_POLL_SEC        120
 #define MIN_POLL_SEC            30
 #define MAX_POLL_SEC            300
+
+// ── Usage alert ──────────────────────────────────────────
+// When 5h or 7d usage reaches this percent, the dashboard turns red. 0 disables.
+#define DEFAULT_ALERT_PCT       80
 
 // ── Security ─────────────────────────────────────────────
 #define MAX_PIN_ATTEMPTS        10
@@ -59,6 +63,10 @@
 #define PROBE_MODEL             "claude-haiku-4-5-20251001"
 // status.anthropic.com redirects here — query the canonical host directly
 #define STATUS_ENDPOINT         "https://status.claude.com/api/v2/incidents/unresolved.json"
+// Per-model usage (Opus/Sonnet 7d %). Aggressively rate-limited, so polled slowly
+// and kept best-effort: a 429 just keeps the last-known values.
+#define OAUTH_USAGE_ENDPOINT    "https://api.anthropic.com/api/oauth/usage"
+#define MODEL_USAGE_POLL_MS     (5UL * 60UL * 1000UL)
 
 // ── NVS ──────────────────────────────────────────────────
 #define NVS_NAMESPACE           "claude"

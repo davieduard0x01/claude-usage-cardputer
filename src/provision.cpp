@@ -18,7 +18,7 @@ static const char SETUP_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1">
-<title>Claude Monitor Setup</title>
+<title>ClaudeDeck Setup</title>
 <style>
   :root{--bg:#191919;--card:#252525;--border:#3a3a3a;--text:#e0e0e0;
         --dim:#888;--accent:#e8733a;--cyan:#f0a050;--red:#f66}
@@ -52,7 +52,7 @@ static const char SETUP_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
 </head>
 <body>
 <div class="card">
-  <h1>Claude Usage Monitor</h1>
+  <h1>ClaudeDeck</h1>
   <p class="sub">One-time setup. Token is AES-256 encrypted on device only.</p>
 
   <form id="f">
@@ -110,9 +110,20 @@ static const char SETUP_HTML[] PROGMEM = R"rawhtml(<!DOCTYPE html>
     </div>
 
     <div class="field">
+      <label for="alert_pct">Usage alert</label>
+      <select id="alert_pct" name="alert_pct">
+        <option value="0">Off</option>
+        <option value="70">at 70%</option>
+        <option value="80" selected>at 80%</option>
+        <option value="90">at 90%</option>
+      </select>
+      <div class="hint">Dashboard turns red when 5h or 7d usage crosses this.</div>
+    </div>
+
+    <div class="field">
       <label for="device_name">Device name (header label)</label>
       <input id="device_name" name="device_name" maxlength="32"
-             placeholder="Claude Monitor" autocomplete="off">
+             placeholder="ClaudeDeck" autocomplete="off">
     </div>
 
     <button type="submit" id="btn">Save & Reboot Device</button>
@@ -148,6 +159,7 @@ static void handleProvision() {
     String pin        = webServer.arg("pin");
     String pollStr    = webServer.arg("poll_sec");
     String brightStr  = webServer.arg("brightness");
+    String alertStr   = webServer.arg("alert_pct");
     String nameStr    = webServer.arg("device_name");
 
     // Device-side PIN entry is exactly 4 digits (enterPin in main.cpp) — anything
@@ -167,7 +179,8 @@ static void handleProvision() {
 
     int pollSec = pollStr.isEmpty() ? DEFAULT_POLL_SEC : constrain(pollStr.toInt(), MIN_POLL_SEC, MAX_POLL_SEC);
     int bright  = brightStr.isEmpty() ? DEFAULT_BRIGHTNESS : constrain(brightStr.toInt(), 0, 3);
-    if (nameStr.isEmpty()) nameStr = "Claude Monitor";
+    int alertPct = alertStr.isEmpty() ? DEFAULT_ALERT_PCT : constrain(alertStr.toInt(), 0, 100);
+    if (nameStr.isEmpty()) nameStr = "ClaudeDeck";
 
     prefs.begin(NVS_NAMESPACE, false);
     prefs.putString("ssid", ssid);
@@ -175,6 +188,7 @@ static void handleProvision() {
     prefs.putBytes("blob", &blob, sizeof(blob));
     prefs.putInt("poll_sec", pollSec);
     prefs.putInt("brightness", bright);
+    prefs.putInt("alert_pct", alertPct);
     prefs.putString("dev_name", nameStr);
     prefs.putBool("provisioned", true);
     prefs.end();

@@ -31,9 +31,15 @@ static UsageData   usage;
 #ifdef MANGO_UI
 static ModelStatus modelStatus = {true, true, true, true, false};
 #endif
+#ifdef BOARD_CARDPUTER
+static ModelUsage  modelUsage = {false, false, 0, false, 0, false, false, 0};
+#endif
 static unsigned long lastFetch = 0;
 static int         pollMs     = DEFAULT_POLL_SEC * 1000;
 static uint8_t     brightness = DEFAULT_BRIGHTNESS;
+#ifdef BOARD_CARDPUTER
+static bool        detailView = false;   // 'M' toggles the detail screen
+#endif
 
 // ── PIN Entry (blocks until 4 digits confirmed) ────────
 #ifdef BOARD_CARDPUTER
@@ -43,10 +49,34 @@ static uint8_t     brightness = DEFAULT_BRIGHTNESS;
 static void enterPin(char* pinOut, int maxLen) {
     int digits[4] = {0, 0, 0, 0};
     int pos = 0;
+    unsigned long escSince = 0;
 
     uiPinScreen(pos, digits);
     while (true) {
         halUpdate();
+
+        // Factory reset: hold ESC for 2 s here (the forgot-PIN escape hatch). The
+        // keyboard is event-driven, so this only works once the firmware is running
+        // — which is exactly the PIN screen, not boot.
+        if (halEscIsHeld()) {
+            if (escSince == 0) {
+                escSince = millis();
+                uiError("FACTORY RESET", "Keep holding ESC...");
+            } else if (millis() - escSince >= 2000) {
+                uiError("NVS WIPED", "Rebooting...");
+                prefs.begin(NVS_NAMESPACE, false);
+                prefs.clear();
+                prefs.end();
+                delay(1500);
+                ESP.restart();
+            }
+            delay(20);
+            continue;
+        } else if (escSince != 0) {
+            escSince = 0;               // released before 2 s — cancel, back to PIN
+            uiPinScreen(pos, digits);
+        }
+
         char d = halKbDigit();
         if (d && pos < 4) {
             digits[pos++] = d - '0';
@@ -113,7 +143,19 @@ static void refresh() {
     fetchModelStatus(modelStatus);   // failure keeps last-known state
     uiSetModelStatus(modelStatus);
 #endif
+#ifdef BOARD_CARDPUTER
+    // Per-model usage is on its own slow cadence (rate-limited endpoint); a 429
+    // just keeps the last values.
+    static unsigned long lastModelFetch = 0;
+    if (lastModelFetch == 0 || millis() - lastModelFetch > MODEL_USAGE_POLL_MS) {
+        lastModelFetch = millis();
+        if (fetchModelUsage(token, modelUsage)) uiSetModelUsage(modelUsage);
+    }
+#endif
     lastFetch = millis();
+#ifdef BOARD_CARDPUTER
+    if (detailView) { uiDetailScreen(usage); return; }
+#endif
     uiDashboard(usage, lastFetch, WiFi.RSSI(), halBatPercent());
 }
 
@@ -128,20 +170,11 @@ void setup() {
     uiBootProgress(30, "Checking config...");
     delay(200);
 
-    // Factory reset: a reset key must be held continuously for 2 seconds. Repeated
-    // sampling over 2 s eliminates false triggers (a momentary read can mis-fire).
-#ifdef BOARD_CARDPUTER
-    halUpdate();
-    if (halEscIsHeld()) {
-        uiBootProgress(40, "Hold ESC 2s...");
-        bool held = true;
-        for (int i = 0; i < 20 && held; i++) {
-            delay(100);
-            halUpdate();
-            if (!halEscIsHeld()) held = false;
-        }
-        if (held) {
-#else
+    // Factory reset on button boards: hold A+B for 2 s at boot (repeated sampling
+    // avoids a momentary mis-fire). The Cardputer's keyboard is event-driven and
+    // can't see a key already held during boot, so it resets from the PIN screen
+    // instead (hold ESC for 2 s — see enterPin).
+#ifndef BOARD_CARDPUTER
     halUpdate();
     if (halBtnAIsPressed() && halBtnBIsPressed()) {
         uiBootProgress(40, "Hold A+B 2s...");
@@ -152,7 +185,6 @@ void setup() {
             if (!halBtnAIsPressed() || !halBtnBIsPressed()) held = false;
         }
         if (held) {
-#endif
             uiBootProgress(50, "Factory reset...");
             prefs.begin(NVS_NAMESPACE, false);
             prefs.clear();
@@ -162,6 +194,7 @@ void setup() {
             ESP.restart();
         }
     }
+#endif
 
     // Check provisioned
     prefs.begin(NVS_NAMESPACE, true);
@@ -175,7 +208,7 @@ void setup() {
         uint8_t mac[6];
         esp_efuse_mac_get_default(mac);
         char apName[24];
-        snprintf(apName, sizeof(apName), "ClaudeMonitor-%02X%02X", mac[4], mac[5]);
+        snprintf(apName, sizeof(apName), "ClaudeDeck-%02X%02X", mac[4], mac[5]);
 
 #ifdef BOARD_ESP32C3_OLED
         // No readable display during setup — use open AP so password isn't needed
@@ -204,9 +237,11 @@ void setup() {
     prefs.getBytes("blob", &blob, sizeof(blob));
     pollMs     = prefs.getInt("poll_sec", DEFAULT_POLL_SEC) * 1000;
     brightness = prefs.getInt("brightness", DEFAULT_BRIGHTNESS);
+    int alertPct = prefs.getInt("alert_pct", DEFAULT_ALERT_PCT);
     prefs.end();
 
     halSetBrightness(brightness);
+    uiSetAlertThreshold(alertPct);
 
     uiBootProgress(60, "Enter PIN...");
     delay(300);
@@ -254,17 +289,24 @@ void loop() {
     halUpdate();
 
 #ifdef BOARD_CARDPUTER
-    // Keyboard shortcuts on the dashboard: r = refresh, b = brightness, f = flip.
+    // Keyboard shortcuts: r = refresh, b = brightness, f = flip, m = detail view.
     if (halKeyWasTapped('r')) {
+        uiRefreshAnim();   // visible "syncing" spinner before the blocking fetch
         refresh();
     }
     if (halKeyWasTapped('b')) {
         brightness = (brightness + 1) % 4;
         halSetBrightness(brightness);
     }
+    if (halKeyWasTapped('m')) {
+        detailView = !detailView;
+        if (detailView) uiDetailScreen(usage);
+        else uiDashboard(usage, lastFetch, WiFi.RSSI(), halBatPercent());
+    }
     if (halKeyWasTapped('f')) {
         uiToggleRotation();
-        uiDashboard(usage, lastFetch, WiFi.RSSI(), halBatPercent());
+        if (detailView) uiDetailScreen(usage);
+        else uiDashboard(usage, lastFetch, WiFi.RSSI(), halBatPercent());
     }
 #elif defined(MANGO_UI)
     // A flips the screen 180°, B cycles brightness, A+B together = force refresh
@@ -307,6 +349,12 @@ void loop() {
         refresh();
     }
 
+    // The blink + in-place clock redraw both paint on the dashboard, so skip them
+    // while the detail screen is up (Cardputer only).
+#ifdef BOARD_CARDPUTER
+    if (!detailView) {
+#endif
+
 #ifdef MANGO_UI
     // Healthy mascots blink every 2s (eyes shut for 150ms) to show liveness.
     static unsigned long lastBlink = 0;
@@ -328,6 +376,10 @@ void loop() {
         uiDashboardClock(usage, lastFetch, WiFi.RSSI());
         lastRedraw = millis();
     }
+
+#ifdef BOARD_CARDPUTER
+    }
+#endif
 
     delay(20);
 }

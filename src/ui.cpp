@@ -328,8 +328,20 @@ static TFT_eSprite& dashTarget() {
   #define UI_PUSH_DASH() halFlush()
 #endif
 
-static uint16_t barColor(float) {
-    return C_TEXT;
+// Usage-alert threshold (percent). 0 disables the alert. Set from NVS at boot.
+static int s_alertPct = DEFAULT_ALERT_PCT;
+void uiSetAlertThreshold(int pct) { s_alertPct = pct; }
+static bool alertActive(float h5, float d7) {
+    return s_alertPct > 0 && (h5 >= s_alertPct || d7 >= s_alertPct);
+}
+
+static uint16_t barColor(float pct) {
+    // Level gradient: green when there's plenty of headroom, amber as it fills,
+    // red once it reaches the alert zone (the configured threshold, or 80% if off).
+    int hi = (s_alertPct > 0) ? s_alertPct : 80;
+    if (pct >= hi)      return C_CRIT;   // red
+    if (pct >= hi / 2)  return C_WARN;   // amber
+    return C_OK;                          // green
 }
 
 // Right-aligned reset countdown that rides on a usage bar's label row (the
@@ -390,9 +402,107 @@ using MangoGfx = TFT_eSPI;
 #endif
 
 static ModelStatus s_modelStatus = {true, true, true, true, false};
+static ModelUsage  s_modelUsage  = {false, false, 0, false, 0, false, false, 0};
 
 void uiSetModelStatus(const ModelStatus& s) {
     s_modelStatus = s;
+}
+
+void uiSetModelUsage(const ModelUsage& u) {
+    s_modelUsage = u;
+}
+
+// Full-width "SYNCING" banner with a spinner, shown when a manual refresh (R) starts
+// so it's unmistakable before the blocking fetch. The caller redraws right after.
+void uiRefreshAnim() {
+    auto& g = lcd;
+    static const char fr[4] = {'|', '/', '-', '\\'};
+    for (int i = 0; i < 10; i++) {
+        // Header band flips to accent orange with the message + spinner.
+        g.fillRect(0, 0, SCREEN_W, SY(18), C_ACCENT);
+        g.setTextColor(C_BG, C_ACCENT);
+        g.setTextSize(TS(1));
+        g.setCursor(SX(4), SY(5));
+        g.print("SYNCING ");
+        g.print(fr[i & 3]);
+        // A little sweeping bar under the header for extra motion.
+        int sweep = (i * SCREEN_W) / 10;
+        g.fillRect(0, SY(18), SCREEN_W, SY(2), C_BG);
+        g.fillRect(0, SY(18), sweep, SY(2), C_ACCENT);
+        halFlush();
+        delay(70);
+    }
+}
+
+// Detail screen (the 'M' key). Shows exact figures: 5h/7d percent with precise
+// reset countdowns, the account token budget if the API returns it (otherwise a
+// clear "n/a"), and every model's health as a colored row.
+void uiDetailScreen(const UsageData& data) {
+    auto& g = lcd;
+    halClear(C_BG);
+
+    g.fillRect(0, 0, SCREEN_W, SY(18), C_HEAD);
+    g.setTextColor(C_TEXT, C_HEAD);
+    g.setTextSize(TS(1));
+    g.setCursor(SX(4), SY(5));
+    g.print("DETAIL");
+    g.setCursor(SCREEN_W - SX(4) - 6 * TS(6), SY(5));
+    g.print("M=BACK");
+
+    if (!data.ok) {
+        g.setTextColor(C_DIM, C_BG);
+        g.setCursor(SX(4), SY(40));
+        g.print("No data yet");
+        halFlush();
+        return;
+    }
+
+    char rst[12], line[44];
+    int y = SY(26);
+
+    fmtCountdown(data.h5ResetEpoch, rst, sizeof(rst));
+    g.setTextColor(C_TEXT, C_BG);
+    g.setCursor(SX(4), y);
+    snprintf(line, sizeof(line), "5H  %3.0f%%   reset %s", data.h5, rst);
+    g.print(line);
+    y += SY(13);
+
+    fmtCountdown(data.d7ResetEpoch, rst, sizeof(rst));
+    g.setCursor(SX(4), y);
+    snprintf(line, sizeof(line), "7D  %3.0f%%   reset %s", data.d7, rst);
+    g.print(line);
+    y += SY(15);
+
+    // Per-model 7d usage from /api/oauth/usage (null models show as "--").
+    g.setTextColor(C_TEXT, C_BG);
+    g.setCursor(SX(4), y);
+    if (s_modelUsage.ok) {
+        char op[10] = "--", so[10] = "--";
+        if (s_modelUsage.hasOpus)   snprintf(op, sizeof(op), "%.0f%%", s_modelUsage.opus7d);
+        if (s_modelUsage.hasSonnet) snprintf(so, sizeof(so), "%.0f%%", s_modelUsage.sonnet7d);
+        snprintf(line, sizeof(line), "7d  Opus %s  Sonnet %s", op, so);
+    } else {
+        snprintf(line, sizeof(line), "Per-model: loading...");
+    }
+    g.print(line);
+    y += SY(16);
+
+    g.setTextColor(C_DIM, C_BG);
+    g.setCursor(SX(4), y);
+    g.print("Health");
+    y += SY(12);
+    const char* names[4] = {"Haiku", "Sonnet", "Opus", "Fable"};
+    bool up[4] = {s_modelStatus.haikuUp, s_modelStatus.sonnetUp,
+                  s_modelStatus.opusUp,  s_modelStatus.fableUp};
+    int mx = SX(4);
+    for (int i = 0; i < 4; i++) {
+        uint16_t col = !s_modelStatus.ok ? C_DIM : (up[i] ? C_OK : C_CRIT);
+        g.setTextColor(col, C_BG);
+        g.setCursor(mx, y);
+        g.print(names[i]);
+        mx += (int)(strlen(names[i]) + 1) * TS(6);
+    }
+    halFlush();
 }
 
 void uiToggleRotation() {
@@ -578,8 +688,8 @@ static void drawStatusPanel(MangoGfx& g) {
         const char* st;
         uint16_t col;
         if (!s_modelStatus.ok) { st = "?";    col = C_DIM;  }   // status never fetched
-        else if (up[i])        { st = "UP";   col = C_HEAD; }   // Claude orange = healthy
-        else                   { st = "DOWN"; col = C_DIM;  }   // gray = down
+        else if (up[i])        { st = "UP";   col = C_OK;   }   // green = healthy
+        else                   { st = "DOWN"; col = C_CRIT; }   // red = down
         char buf[16];
         snprintf(buf, sizeof(buf), "%-6s %s", names[i], st);   // padded name aligns the status column
         g.setTextColor(col, C_BG);
@@ -659,8 +769,8 @@ void uiBootProgress(int percent, const char* label) {
 
     lcd.setTextColor(C_ACCENT, C_BG);
     lcd.setTextSize(TS(2));
-    lcd.setCursor(SX(30), SY(20));
-    lcd.print("Claude Usage");
+    lcd.setCursor(SX(40), SY(20));
+    lcd.print("ClaudeDeck");
 
     int bx = SX(20), by = SY(60), bw = SCREEN_W - SX(40), bh = SY(14);
     lcd.fillRect(bx, by, bw, bh, C_BAR_BG);
@@ -749,7 +859,7 @@ void uiPinScreen(int pos, const int digits[4]) {
     g.setTextColor(C_TEXT, C_HEAD);
     g.setTextSize(1);
     g.setCursor(4, 5);
-    g.print("CLAUDE USAGE");
+    g.print("CLAUDEDECK");
     g.setCursor(SCREEN_W - 4 - 6 * 6, 5);
     g.print("LOCKED");
     g.setTextColor(C_DIM, C_BG);
@@ -829,7 +939,7 @@ void uiPinScreen(int pos, const int digits[4]) {
     g.setCursor((SCREEN_W - (int)strlen(hint) * 6) / 2, hintY);
     g.print(hint);
 
-    static const char* note = "Hold ESC on boot = factory reset";
+    static const char* note = "Hold ESC 2s = factory reset";
     g.setTextColor(0x4A49, C_BG);
     g.setCursor((SCREEN_W - (int)strlen(note) * 6) / 2, boxY + boxH + 32);
     g.print(note);
@@ -890,7 +1000,7 @@ void uiDashboard(const UsageData& data, unsigned long lastFetchMs, int rssi, int
     g.setTextColor(C_TEXT, C_HEAD);
     g.setTextSize(TS(1));
     g.setCursor(SX(4), SY(5));
-    g.print("CLAUDE USAGE");
+    g.print("CLAUDEDECK");
 
     unsigned long ago = (millis() - lastFetchMs) / 1000;
 #ifdef MANGO_UI
@@ -967,6 +1077,12 @@ void uiDashboard(const UsageData& data, unsigned long lastFetchMs, int rssi, int
     g.setCursor(SCREEN_W - SX(48), SY(120));
     g.printf("BAT %d%%", batPct);
 #endif
+    // Usage alert: frame the whole screen in red when either window is over the
+    // configured threshold, so it's obvious from across the desk.
+    if (data.ok && alertActive(data.h5, data.d7)) {
+        g.drawRect(0, 0, SCREEN_W, SCREEN_H, C_CRIT);
+        g.drawRect(1, 1, SCREEN_W - 2, SCREEN_H - 2, C_CRIT);
+    }
     UI_PUSH_DASH();
 }
 

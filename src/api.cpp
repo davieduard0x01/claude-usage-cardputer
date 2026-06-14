@@ -4,6 +4,7 @@
 #include <Arduino.h>
 #include <WiFiClientSecure.h>
 #include <HTTPClient.h>
+#include <ArduinoJson.h>
 
 static const char* RL_HEADERS[] = {
     "anthropic-ratelimit-unified-5h-utilization",
@@ -73,5 +74,49 @@ bool fetchUsage(const char* token, UsageData& out) {
     out.h5ResetEpoch = (uint32_t)h5r.toInt();
     out.d7ResetEpoch = (uint32_t)d7r.toInt();
     out.ok = true;
+    return true;
+}
+
+// GET /api/oauth/usage — richer per-model usage that the response headers don't carry.
+// Best-effort: any non-200 (notably 429, which this endpoint hands out freely) returns
+// false and the caller keeps the last-known values.
+bool fetchModelUsage(const char* token, ModelUsage& out) {
+    WiFiClientSecure client;
+    client.setCACert(CA_BUNDLE);
+
+    HTTPClient https;
+    if (!https.begin(client, OAUTH_USAGE_ENDPOINT)) return false;
+
+    https.addHeader("Authorization", String("Bearer ") + token);
+    https.addHeader("anthropic-beta", "oauth-2025-04-20");
+    https.addHeader("User-Agent", "claude-code/2.1.5");   // required, else 429
+    https.setTimeout(API_TIMEOUT_MS);
+
+    int code = https.GET();
+    Serial.printf("[USAGE] GET %s -> HTTP %d\n", OAUTH_USAGE_ENDPOINT, code);
+    if (code != 200) { https.end(); return false; }
+
+    String body = https.getString();
+    https.end();
+
+    JsonDocument doc;
+    if (deserializeJson(doc, body)) return false;
+
+    JsonObjectConst opus = doc["seven_day_opus"];
+    out.hasOpus = !opus.isNull();
+    out.opus7d  = out.hasOpus ? (float)(opus["utilization"] | 0.0) : 0.0f;
+
+    JsonObjectConst sonnet = doc["seven_day_sonnet"];
+    out.hasSonnet = !sonnet.isNull();
+    out.sonnet7d  = out.hasSonnet ? (float)(sonnet["utilization"] | 0.0) : 0.0f;
+
+    JsonObjectConst extra = doc["extra_usage"];
+    out.extraEnabled = extra["is_enabled"] | false;
+    out.hasCredits   = !extra["used_credits"].isNull();
+    out.usedCredits  = out.hasCredits ? (long)(extra["used_credits"] | 0) : 0;
+
+    out.ok = true;
+    Serial.printf("[USAGE] opus:%.0f%% sonnet:%.0f%% extra:%d\n",
+                  out.opus7d, out.sonnet7d, out.extraEnabled);
     return true;
 }
